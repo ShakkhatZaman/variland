@@ -1,8 +1,8 @@
 #pragma once
 #include <vector>
 #include <array>
-#include "types.hpp"
 #include "worldgen/worldgen.hpp"
+#include "types.hpp"
 
 inline constexpr int TILE_SIZE = 16;
 
@@ -24,3 +24,5 @@ void GameRender(GameState &s);
 void GameExit(GameState &s);
 
 vec2 GetTilePosition(vec2 pos);
+
+vec2 TilePosToRelChunkPosition(GameState &s, vec2 tile_pos);

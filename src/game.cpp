@@ -4,6 +4,7 @@
 #include "worldgen/noise.hpp"
 #include <imgui.h>
 #include <rlImGui.h>
+#include "worldgen/blocks.hpp"
 
 #define sign(x) ((x) < 0) ? -1 : 1
 
@@ -17,6 +18,14 @@ static f32 spagetti_cave_noise[CHUNK_WIDTH * CHUNK_HEIGHT] = {0};
 static f32 spagetti_cutter_noise[CHUNK_WIDTH * CHUNK_HEIGHT] = {0};
 
 static void GenerateTerrain(Chunk *chunk);
+
+static void BreakWorldBlock(GameState &s, vec2 tile_pos);
+static void SetWorldBlock(GameState &s, vec2 tile_pos, BlockID block);
+static BlockID GetWorldBlock(GameState &s, vec2 tile_pos);
+
+static int Mod(int a, int b) {
+    return ((a % b) + b) % b;
+}
 
 bool IsRelChunkPosInBounds(vec2 pos);
 
@@ -43,9 +52,26 @@ void GameInit(GameState &s) {
 
 void GameUpdate(GameState &s) {
     ImGuiIO &io = ImGui::GetIO();
-    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) && !(io.WantCaptureMouse || io.WantCaptureKeyboard)) {
+    vec2 mouse_position = GetMousePosition();
+    //mouse_position.y = s.WindowHeight - mouse_position.y;
+    vec2 origin_mouse_position = Vector2Subtract(mouse_position, s.screen_to_origin);
+    origin_mouse_position.y = -origin_mouse_position.y;
+    vec2 current_tile = GetTilePosition(origin_mouse_position);
+
+    if (IsKeyDown(KEY_SPACE) && IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
         vec2 mouse_delta = GetMouseDelta();
         s.screen_to_origin = Vector2Add(s.screen_to_origin, mouse_delta);
+    }
+
+    else if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)/*  && !(io.WantCaptureMouse || io.WantCaptureKeyboard) */) {
+        BreakWorldBlock(s, current_tile);
+    }
+
+    if (IsMouseButtonDown(MOUSE_RIGHT_BUTTON)) {
+        BlockID b = GetWorldBlock(s, current_tile);
+        if (!(b == BLOCK_DIRT)) {
+            SetWorldBlock(s, current_tile, BLOCK_DIRT);
+        }
     }
 
     s.screen_center = { (s.WindowWidth / 2) - s.screen_to_origin.x, -(s.WindowHeight / 2) + s.screen_to_origin.y };
@@ -104,15 +130,18 @@ void GameRender(GameState &s) {
                 int screen_x = (tile_pos.x * TILE_SIZE) + s.screen_to_origin.x;
                 int screen_y = -(tile_pos.y * TILE_SIZE) + s.screen_to_origin.y - TILE_SIZE;
 
-                if (chunk->Data[i * CHUNK_WIDTH + j] ==  1) {
-                    DrawRectangle(screen_x, screen_y, TILE_SIZE, TILE_SIZE, GREEN);
+                BlockID b = chunk->Data[i * CHUNK_WIDTH + j];
+
+                if (!(b < BLOCK_LAST)) {
+                    TraceLog(LOG_ERROR, "Invalid BlockId found");
+                    continue;
                 }
-                else if (chunk->Data[i * CHUNK_WIDTH + j] ==  2) {
+                if (b == BLOCK_NONE) continue;
+
+                DrawRectangle(screen_x, screen_y, TILE_SIZE, TILE_SIZE, BlockData[b].Color);
+                /* else if (chunk->Data[i * CHUNK_WIDTH + j] ==  BLOCK_DIRT) {
                     DrawRectangle(screen_x, screen_y, TILE_SIZE, TILE_SIZE, BROWN);
-                }
-                else if (chunk->Data[i * CHUNK_WIDTH + j] ==  3) {
-                    DrawRectangle(screen_x, screen_y, TILE_SIZE, TILE_SIZE, GRAY);
-                }
+                } */
 
                 /* unsigned char shade = chunk->Data[i * CHUNK_WIDTH + j];
                 DrawRectangle(screen_x, screen_y, TILE_SIZE, TILE_SIZE, {shade, shade, shade, 255}); */
@@ -139,10 +168,10 @@ static void GenerateTerrain(Chunk *chunk) {
     GenerateFractalPerlin(dirt_noise, chunk->ChunkTilePos.x, CHUNK_WIDTH, 50, 3, surface_seeds, 0.7);
     GenerateNoise(stone_noise, chunk->ChunkTilePos.x, CHUNK_WIDTH, 15, 329578, false);
     // GeneratePerlin2D(gen, cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 9, false);
-    GenerateFractalPerlin2D(gen, small_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 30, false, 0.6);
+    GenerateFractalPerlin2D(gen, small_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 50, false, 0.6);
     GenerateFractalPerlin2D(gen2, big_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 110, false, 0.4);
-    GenerateFractalPerlin2D(gen3, spagetti_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 90, false, 0.2);
-    GenerateFractalPerlin2D(gen4, spagetti_cutter_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 90, false, 0.2);
+    GenerateFractalPerlin2D(gen3, spagetti_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 120, false, 0.8);
+    GenerateFractalPerlin2D(gen4, spagetti_cutter_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 90, false, 0.8);
     // GenerateNoise(trench_noise, chunk->ChunkTilePos.x, CHUNK_WIDTH, 90, 473897, true);
 
     for (int y = 0; y < CHUNK_HEIGHT; y++) {
@@ -164,17 +193,18 @@ static void GenerateTerrain(Chunk *chunk) {
             int world_y = y + chunk->ChunkTilePos.y;
 
             if (world_y == dirt_height) { // grass at the top
-                chunk->Data[y * CHUNK_WIDTH + x] = 1;
+                chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_DIRT;
 /*
                 if (world_y < stone_height) {
                     chunk->Data[y * CHUNK_WIDTH + x] = 3;
                 } */
             }
             if (world_y < dirt_height) { // dirt below
-                chunk->Data[y * CHUNK_WIDTH + x] = 2;
+                chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_DIRT;
 
+                // stone below dirt
                 if (world_y < stone_height) {
-                    chunk->Data[y * CHUNK_WIDTH + x] = 3;
+                    chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_STONE;
 
                     // small caves
                     f32 density = small_cave_noise[y * CHUNK_WIDTH + x];
@@ -204,8 +234,18 @@ static void GenerateTerrain(Chunk *chunk) {
                         density3 *= density_weight;
                     }
 
-                    if (density < 0.45 || density2 < 0.37 || density3 < cutter) {
-                        chunk->Data[y * CHUNK_WIDTH + x] = 0;
+                    if (world_y < -200) {
+                        f32 density_weight = (200 + f32(world_y)) / 200.0f;
+                        density_weight = (density_weight < -0.1) ? -0.1 : density_weight;
+                        density_weight = 1 + density_weight;
+                        // density_weight = density_weight * density_weight + 1;
+                        density *= density_weight;
+                        density2 *= density_weight;
+                        density3 *= density_weight;
+                    }
+
+                    if (density < 0.45 || density2 < 0.37 || (density3 < cutter && density3 < 0.05)) {
+                        chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_NONE;
                     }
                     /* else {
                     chunk->Data[y * CHUNK_WIDTH + x] = 255;
@@ -227,3 +267,30 @@ bool IsRelChunkPosInBounds(vec2 pos) {
             pos.y >= 0 && pos.y < WORLD_HEIGHT);
 }
 
+static void BreakWorldBlock(GameState &s, vec2 tile_pos) {
+    vec2 rel_chunk_pos = TilePosToRelChunkPosition(s, tile_pos);
+    Chunk *chunk = s.chunks[int(rel_chunk_pos.y) * WORLD_WIDTH + int(rel_chunk_pos.x)];
+    int x = Mod(int(tile_pos.x), CHUNK_WIDTH), y = Mod(int(tile_pos.y), CHUNK_HEIGHT);
+    chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_NONE;
+}
+
+static void SetWorldBlock(GameState &s, vec2 tile_pos, BlockID block) {
+    vec2 rel_chunk_pos = TilePosToRelChunkPosition(s, tile_pos);
+    Chunk *chunk = s.chunks[int(rel_chunk_pos.y) * WORLD_WIDTH + int(rel_chunk_pos.x)];
+    int x = Mod(int(tile_pos.x), CHUNK_WIDTH), y = Mod(int(tile_pos.y), CHUNK_HEIGHT);
+    chunk->Data[y * CHUNK_WIDTH + x] = block;
+}
+
+static BlockID GetWorldBlock(GameState &s, vec2 tile_pos) {
+    vec2 rel_chunk_pos = TilePosToRelChunkPosition(s, tile_pos);
+    Chunk *chunk = s.chunks[int(rel_chunk_pos.y) * WORLD_WIDTH + int(rel_chunk_pos.x)];
+    int x = Mod(int(tile_pos.x), CHUNK_WIDTH), y = Mod(int(tile_pos.y), CHUNK_HEIGHT);
+    return chunk->Data[y * CHUNK_WIDTH + x];
+}
+
+vec2 TilePosToRelChunkPosition(GameState &s, vec2 tile_pos) {
+    vec2 chunk_pos = { floor(tile_pos.x / CHUNK_WIDTH), floor(tile_pos.y / CHUNK_HEIGHT) };
+    vec2 first_chunk = Vector2Subtract(s.chunk_screen_center, { HALF_WORLD_WIDTH, HALF_WORLD_HEIGHT });
+    vec2 rel_chunk_pos = Vector2Subtract(chunk_pos, first_chunk);
+    return rel_chunk_pos;
+}
