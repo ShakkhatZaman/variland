@@ -1,9 +1,13 @@
 #include <cstdio>
 #include <raylib.h>
 #include "game.hpp"
+#include <imgui.h>
+#include <rlImGui.h>
 
 inline constexpr int WINDOW_WIDTH = 1280;
 inline constexpr int WINDOW_HEIGHT = 720;
+
+static bool demo_window = true;
 
 static void RenderGrid2D(vec2 origin, Color color, int unit_size);
 
@@ -15,6 +19,10 @@ int main(void) {
     s.WindowWidth = WINDOW_WIDTH;
     s.WindowHeight = WINDOW_HEIGHT;
     GameInit(s);
+
+    rlImGuiSetup(true);
+    ImGuiIO &io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
     while (!WindowShouldClose()){
         GameUpdate(s);
@@ -59,9 +67,21 @@ int main(void) {
 
         DrawCircle(s.screen_to_origin.x, s.screen_to_origin.y, 5, RED);
 
+        rlImGuiBegin();
+
+        ImGui::Begin("Builder");
+        ImGui::Checkbox("Show Demo Window", &demo_window);
+        ImGui::End();
+
+        if (demo_window) {
+            ImGui::ShowDemoWindow(&demo_window);
+        }
+
+        rlImGuiEnd();
         EndDrawing();
     }
 
+    rlImGuiShutdown();
     GameExit(s);
 
     CloseWindow();

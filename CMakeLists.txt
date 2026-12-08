@@ -51,10 +51,16 @@ set(LIBRARIES
     raylib
 )
 
+set(INCLUDE_DIRS
+    "${CMAKE_SOURCE_DIR}/src/builder/thirdparty/imgui/"
+    "${CMAKE_SOURCE_DIR}/src/builder/thirdparty/rlImGui/"
+)
+
 add_executable(${PROJECT_NAME})
 
 file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.[ch]pp")
 
+target_include_directories(${PROJECT_NAME} PRIVATE ${INCLUDE_DIRS})
+target_compile_definitions(${PROJECT_NAME} PRIVATE NO_FONT_AWESOME)
 target_sources(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCES})
-
 target_link_libraries(${PROJECT_NAME} PRIVATE ${LIBRARIES})

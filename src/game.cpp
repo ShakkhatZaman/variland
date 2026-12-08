@@ -2,6 +2,8 @@
 #include <raylib.h>
 #include "game.hpp"
 #include "worldgen/noise.hpp"
+#include <imgui.h>
+#include <rlImGui.h>
 
 #define sign(x) ((x) < 0) ? -1 : 1
 
@@ -40,7 +42,8 @@ void GameInit(GameState &s) {
 }
 
 void GameUpdate(GameState &s) {
-    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+    ImGuiIO &io = ImGui::GetIO();
+    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON) && !(io.WantCaptureMouse || io.WantCaptureKeyboard)) {
         vec2 mouse_delta = GetMouseDelta();
         s.screen_to_origin = Vector2Add(s.screen_to_origin, mouse_delta);
     }
