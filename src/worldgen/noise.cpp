@@ -3,12 +3,11 @@
 
 static int Mod(int a, int b);
 static u32 pcg_hash(u32 input);
-static float SmoothStep(float f);
 static float NoiseGrad(f32 y1, f32 y2, f32 t);
 
 // @param position[in] position in noise map (WIP)
 // @param sample_distance[in] distance between each pseudo random value
-void GenerateNoise(float *noise, float position, int size, float scale, int seed, bool use_grad) {
+void GeneratePerlin(float *noise, float position, int size, float scale, int seed, bool use_grad) {
     float frequency = 1 / scale;
     int sample_count = ceil(float(size) * frequency) + 2;
     float *samples = new float[sample_count];
@@ -42,7 +41,7 @@ void GenerateNoise(float *noise, float position, int size, float scale, int seed
     delete[] samples;
 }
 
-void GenerateFractalPerlin(f32 *noise, f32 position, int size, f32 initial_scale, int octaves, int *seeds, f32 persistance) {
+void GenerateFractalPerlin(f32 *noise, f32 position, int size, f32 initial_scale, int octaves, int *seeds, f32 persistance, bool use_grad) {
     f32 scale = initial_scale;
     f32 frequency = 1 / initial_scale;
     f32 amplitude = 1;
@@ -73,8 +72,10 @@ void GenerateFractalPerlin(f32 *noise, f32 position, int size, f32 initial_scale
             f32 dot2 = samples[bi + 1] * (delta - 1);
 
             f32 current = Lerp(dot1, dot2, SmoothStep(t)); // lerp between the two points
-            f32 sharpness = 1.0f / (1.0f + abs(NoiseGrad(dot1, dot2, t)));
-            current *= sharpness;
+            if (use_grad) {
+                f32 sharpness = 1.0f / (1.0f + abs(NoiseGrad(dot1, dot2, t))); // divide by the grdient field of the noise for sharper peaks
+                current *= sharpness;
+            }
             noise[i] = ((o) ? noise[i] : 0) + current * amplitude; // amplitude is the contribution multiplier for each successive octave
         }
 
@@ -213,7 +214,7 @@ static u32 pcg_hash(u32 input)
     return (word >> 22u) ^ word;
 }
 
-static float SmoothStep(float f) {
+float SmoothStep(float f) {
     float f3 = f * f * f;
     return 6 * (f3 * f * f) - 15 * (f3 * f) + 10 * f3;
 }

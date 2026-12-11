@@ -16,6 +16,7 @@ struct Block {
     const char *Name;
     const BlockID ID;
     Color Color;
+    Texture Texture;
 };
 
 inline Block BlockData[] = {

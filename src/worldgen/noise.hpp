@@ -24,14 +24,17 @@ inline constexpr int ptbl(int x) {
     return permutation[x % HASH_TABLE_SIZE];
 }
 
+// Used to hold the seeds of different octaves and the gradient vectors needed for noise
 struct NoiseGenerator {
     std::vector<u32> Seeds = {0};
     std::vector<vec2> Floats = {};
     u32 Octaves = 0;
 };
 
-void GenerateNoise(float *noise, float position, int size, float scale, int seed, bool use_grad);
-void GenerateFractalPerlin(f32 *noise, f32 position, int size, f32 initial_scale, int octaves, int *seeds, f32 persistance);
+void GeneratePerlin(float *noise, float position, int size, float scale, int seed, bool use_grad);
+void GenerateFractalPerlin(f32 *noise, f32 position, int size, f32 initial_scale, int octaves, int *seeds, f32 persistance, bool use_grad);
 void GeneratePerlin2D(NoiseGenerator *g, f32 *noise, vec2 position, int size, f32 scale, bool use_grad);
 void GenerateFractalPerlin2D(NoiseGenerator *g, f32 *noise, vec2 position, int size, f32 scale, bool use_grad, f32 persistance);
 NoiseGenerator *CreateNoiseGenerator(u32 *seeds, u32 octaves = 1);
+
+float SmoothStep(float f);
