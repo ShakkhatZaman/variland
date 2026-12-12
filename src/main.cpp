@@ -7,22 +7,29 @@ inline constexpr int WINDOW_HEIGHT = 720;
 
 static void RenderGrid2D(vec2 origin, Color color, int unit_size);
 
-int main(void) {
+int main(void)
+{
     InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Variland");
 
     GameState s;
-    s.screen_to_origin = {int(WINDOW_WIDTH / 3), int(WINDOW_HEIGHT/ 2)};
+    s.screen_to_origin = {int(WINDOW_WIDTH / 3), int(WINDOW_HEIGHT / 2)};
     s.WindowWidth = WINDOW_WIDTH;
     s.WindowHeight = WINDOW_HEIGHT;
+
+    Player p;
+    p.position = {0, 0};
+    p.playerImg = LoadTexture("../resources/Hero.png");
+
     GameInit(s);
 
-    while (!WindowShouldClose()){
-        GameUpdate(s);
+    while (!WindowShouldClose())
+    {
+        GameUpdate(s, p);
 
         BeginDrawing();
         ClearBackground(BLUE);
 
-        //TODO: seperate all of these into seperate functions
+        // TODO: seperate all of these into seperate functions
         vec2 mouse_position = GetMousePosition();
         vec2 origin_mouse_position = Vector2Subtract(mouse_position, s.screen_to_origin);
         vec2 current_tile = GetTilePosition(origin_mouse_position);
@@ -34,6 +41,21 @@ int main(void) {
         RenderGrid2D(s.screen_to_origin, BLACK, TILE_SIZE * CHUNK_HEIGHT);
 
         DrawRectangle((current_tile.x * TILE_SIZE) + s.screen_to_origin.x, (current_tile.y * TILE_SIZE) + s.screen_to_origin.y, TILE_SIZE, TILE_SIZE, RED);
+
+        DrawTexturePro(
+            p.playerImg,
+            {0, 0, f32(p.playerImg.height), f32(p.playerImg.width)},
+            {f32(GetScreenWidth() / 2.0 - p.width / 2), p.position.y, p.width, p.height},
+            {0, 0},
+            0,
+            WHITE);
+
+        DrawRectangleLines(
+            GetScreenWidth() / 2 - p.width / 2,
+            GetScreenHeight() / 2 - p.height / 2,
+            p.width,
+            p.height,
+            RED);
 
         // FPS
         char fps[30] = {0};
@@ -69,12 +91,15 @@ int main(void) {
     return 0;
 }
 // @param origin[in] is the position of the origin relative to the camera
-static void RenderGrid2D(vec2 origin, Color color, int unit_size) {
-    for (int i = int(origin.x) % unit_size; i <= (WINDOW_WIDTH + unit_size); i += unit_size) {
+static void RenderGrid2D(vec2 origin, Color color, int unit_size)
+{
+    for (int i = int(origin.x) % unit_size; i <= (WINDOW_WIDTH + unit_size); i += unit_size)
+    {
         DrawLine(i, 0, i, WINDOW_HEIGHT, color);
     }
 
-    for (int i = int(origin.y) % unit_size; i <= (WINDOW_HEIGHT + unit_size); i += unit_size) {
+    for (int i = int(origin.y) % unit_size; i <= (WINDOW_HEIGHT + unit_size); i += unit_size)
+    {
         DrawLine(0, i, WINDOW_WIDTH, i, color);
     }
 }

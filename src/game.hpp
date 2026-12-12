@@ -13,15 +13,29 @@ struct GameState {
     vec2 screen_center = {};
     vec2 chunk_screen_center = {};
     int chunks_freed = 0, chunks_allocated = 0;
+    Texture2D BlockTextures[8];
+
+};
+
+struct Player {
+
+    Vector2 position = {0};
+    float height = 64.0;
+    float width = 32.0;
+    Texture2D playerImg;
+    Vector2 velocity = {200, 0};
+
 };
 
 void GameInit(GameState &s);
 
-void GameUpdate(GameState &s);
+void GameUpdate(GameState &s, Player &p);
 
 void GameRender(GameState &s);
 
 void GameExit(GameState &s);
+
+int checkPlayerColl(GameState &s, Player &p, float dtm);
 
 vec2 GetTilePosition(vec2 pos);
 
