@@ -8,6 +8,8 @@
 
 static void GenerateTerrain(Chunk *chunk);
 BiomeId GetBiome(f32 temperature, f32 humidity);
+static u32 pcg_hash(u32 input);
+void PlaceStructure(Chunk *chunk, vec2 pos);
 
 Vector2 screenToWorld(Vector2 screenPos, GameState &s)
 {
@@ -21,6 +23,22 @@ Vector2 screenToWorld(Vector2 screenPos, GameState &s)
 static int Mod(int a, int b)
 {
     return ((a % b) + b) % b;
+}
+
+static int Max(int a, int b) {
+    return a > b ? a : b;
+}
+
+static f32 Max(f32 a, f32 b) {
+    return a > b ? a : b;
+}
+
+static int Min(int a, int b) {
+    return a < b ? a : b;
+}
+
+static f32 Min(f32 a, f32 b) {
+    return a < b ? a : b;
 }
 
 bool IsRelChunkPosInBounds(vec2 pos);
@@ -58,12 +76,22 @@ void GameInit(GameState &s)
 
     Image image = LoadImage("./textures/soil_v2.png");
     ImageResize(&image, TILE_SIZE, TILE_SIZE);
-    BlockData[BLOCK_DIRT].Texture = LoadTextureFromImage(image);
+    BlockData[BLOCK_DIRT].Textures[0] = LoadTextureFromImage(image);
+    UnloadImage(image);
+
+    image = LoadImage("./textures/soil_v1.png");
+    ImageResize(&image, TILE_SIZE, TILE_SIZE);
+    BlockData[BLOCK_DIRT].Textures[1] = LoadTextureFromImage(image);
     UnloadImage(image);
 
     image = LoadImage("./textures/base_stone.png");
     ImageResize(&image, TILE_SIZE, TILE_SIZE);
-    BlockData[BLOCK_STONE].Texture = LoadTextureFromImage(image);
+    BlockData[BLOCK_STONE].Textures[0] = LoadTextureFromImage(image);
+    UnloadImage(image);
+
+    image = LoadImage("./textures/wood-trunk_sp.png");
+    ImageResize(&image, TILE_SIZE, TILE_SIZE);
+    BlockData[BLOCK_WOOD].Textures[0] = LoadTextureFromImage(image);
     UnloadImage(image);
 }
 
@@ -205,7 +233,9 @@ void GameRender(GameState &s)
 
                 // DrawRectangle(screen_x, screen_y, TILE_SIZE, TILE_SIZE, BlockData[b].Color);
 
-                Texture2D texture = s.BlockTextures[b];
+                // Texture2D texture = s.BlockTextures[b];
+                int texture_index = int(abs(chunk->ChunkTilePos.x + i) * abs(chunk->ChunkTilePos.y + j)) % BlockData[b].TotalTextures;
+                Texture texture = BlockData[b].Textures[texture_index];
 
                 //TODO: remove this temporay biome visualization
                 int biome = chunk->BiomeMap[j] - 1;
@@ -236,8 +266,10 @@ void GameExit(GameState &s)
     }
 
     //TODO: make a proper way of unloading objects
-    UnloadTexture(BlockData[BLOCK_DIRT].Texture);
-    UnloadTexture(BlockData[BLOCK_STONE].Texture);
+    UnloadTexture(BlockData[BLOCK_DIRT].Textures[0]);
+    UnloadTexture(BlockData[BLOCK_DIRT].Textures[1]);
+    UnloadTexture(BlockData[BLOCK_STONE].Textures[0]);
+    UnloadTexture(BlockData[BLOCK_WOOD].Textures[0]);
 }
 
 static void GenerateTerrain(Chunk *chunk)
@@ -250,35 +282,54 @@ static void GenerateTerrain(Chunk *chunk)
     f32 humidity[CHUNK_WIDTH] = {0};
 
     // Temporary storage for all noise data
-    static f32 base_height_noise[CHUNK_WIDTH] = {0};
-    static f32 peaks_and_valleys[CHUNK_WIDTH] = {0};
-    static f32 stone_noise[CHUNK_WIDTH] = {0};
+    static f32 base_height_noise[CHUNK_WIDTH * 3] = {0};
+    static f32 peaks_and_valleys[CHUNK_WIDTH * 3] = {0};
+    static f32 inverse_stone_noise[CHUNK_WIDTH * 3] = {0};
     static f32 trench_noise[CHUNK_WIDTH] = {0};
     static f32 small_cave_noise[CHUNK_WIDTH * CHUNK_HEIGHT] = {0};
     static f32 big_cave_noise[CHUNK_WIDTH * CHUNK_HEIGHT] = {0};
     static f32 spagetti_cave_noise[CHUNK_WIDTH * CHUNK_HEIGHT] = {0};
     static f32 spagetti_cutter_noise[CHUNK_WIDTH * CHUNK_HEIGHT] = {0};
 
-    NoiseGenerator *sc_gen = CreateNoiseGenerator(cave_seeds, 4);
+    static f32 height_cache[CHUNK_WIDTH * 3] = {0};
+    static f32 inverse_stone_height_cache[CHUNK_WIDTH * 3] = {0};
+
+    NoiseGenerator *sc_gen = CreateNoiseGenerator(cave_seeds, 4); // TODO fix memory leaks
     NoiseGenerator *bc_gen = CreateNoiseGenerator(&cave_seeds[2], 2);
     NoiseGenerator *spc_gen = CreateNoiseGenerator(&cave_seeds[1], 2);
     NoiseGenerator *spcc_gen = CreateNoiseGenerator(&cave_seeds[3], 1);
 
     // noise for surface
-    GenerateFractalPerlin(base_height_noise, chunk->ChunkTilePos.x, CHUNK_WIDTH, 300, 3, base_height_seeds, 0.6, false);
-    GenerateFractalPerlin(peaks_and_valleys, chunk->ChunkTilePos.x, CHUNK_WIDTH, 30, 2, peaks_and_valleys_seeds, 0.4, true);
+    GenerateFractalPerlin(base_height_noise, chunk->ChunkTilePos.x - CHUNK_WIDTH, CHUNK_WIDTH * 3, 300, 3, base_height_seeds, 0.6, false);
+    GenerateFractalPerlin(peaks_and_valleys, chunk->ChunkTilePos.x - CHUNK_WIDTH, CHUNK_WIDTH * 3, 30, 2, peaks_and_valleys_seeds, 0.4, true);
 
     // noise for biome generation
     GeneratePerlin(temperature, chunk->ChunkTilePos.x, CHUNK_WIDTH, 300, 64899, false);
     GeneratePerlin(humidity, chunk->ChunkTilePos.x, CHUNK_WIDTH, 300, 56439, false);
 
-    GeneratePerlin(stone_noise, chunk->ChunkTilePos.x, CHUNK_WIDTH, 15, 329578, false);
+    GeneratePerlin(inverse_stone_noise, chunk->ChunkTilePos.x - CHUNK_WIDTH, CHUNK_WIDTH * 3, 70, 329578, false);
     // GeneratePerlin2D(gen, cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 9, false);
     GenerateFractalPerlin2D(sc_gen, small_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 50, false, 0.6);
     GenerateFractalPerlin2D(bc_gen, big_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 110, false, 0.4);
     GenerateFractalPerlin2D(spc_gen, spagetti_cave_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 120, false, 0.8);
     GenerateFractalPerlin2D(spcc_gen, spagetti_cutter_noise, chunk->ChunkTilePos, CHUNK_WIDTH, 90, false, 0.8);
     // GeneratePerlin(trench_noise, chunk->ChunkTilePos.x, CHUNK_WIDTH, 90, 473897, true);
+
+    // fill in the height and inverse stone height values
+    for (int x = 0; x < CHUNK_WIDTH * 3; x++) {
+        // for height
+        f32 bhn = base_height_noise[x] * 0.5 + 0.5;
+        f32 pnv = peaks_and_valleys[x];
+        f32 isn = (inverse_stone_noise[x] + 0.4f)/*  / (1.0f + bhn) */;
+
+        int base_height = UseSpline(bhn, *surface_spline);
+        int peaks_and_valleys_height = (pnv) * abs(50 - base_height) * 1.5;
+        int height = base_height + peaks_and_valleys_height;
+        int inverse_stone_height = Max(floor(isn * 8), 0.0f);
+
+        height_cache[x] = height;
+        inverse_stone_height_cache[x] = inverse_stone_height;
+    }
 
     for (int i = 0; i < CHUNK_WIDTH; i++) {
         chunk->BiomeMap[i] = GetBiome(temperature[i] * 0.5 + 0.5, humidity[i] * 0.5 + 0.5);
@@ -288,33 +339,28 @@ static void GenerateTerrain(Chunk *chunk)
     {
         for (int x = 0; x < CHUNK_WIDTH; x++)
         {
-            // for height
-            f32 bhn = base_height_noise[x] * 0.5 + 0.5;
-            f32 pnv = peaks_and_valleys[x];
-
-            int base_height = UseSpline(bhn, *surface_spline);
-            int peaks_and_valleys_height = (pnv) * abs(50 - base_height) * 1.5;
-
-            int height = base_height + peaks_and_valleys_height;
-
-            int stone_height = floor(stone_noise[x] * 15 - 8);
 
             int world_x = x + chunk->ChunkTilePos.x;
             int world_y = y + chunk->ChunkTilePos.y;
-
+/*
             if (world_y == height) // TODO: add grass later
             {
                 chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_DIRT;
-            }
+            } */
 
-            if (world_y < height) // dirt below
+            int height = height_cache[x + CHUNK_WIDTH];
+            int inverse_stone_height = inverse_stone_height_cache[x + CHUNK_WIDTH];
+
+            if (world_y <= height) // dirt below
             {
                 chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_DIRT;
 
                 // stone below dirt
-                if (world_y < stone_height)
+                if (world_y <= height - inverse_stone_height)
                 {
                     chunk->Data[y * CHUNK_WIDTH + x] = BLOCK_STONE;
+
+                    if (world_y > 10) continue;
 
                     // small caves
                     f32 density = small_cave_noise[y * CHUNK_WIDTH + x];
@@ -358,6 +404,20 @@ static void GenerateTerrain(Chunk *chunk)
                 }
             }
         }
+    }
+
+    // structure placing
+    for (int i = -1; i < MAX_TREES_PER_CHUNK + 1; i++) { //determine the postion of trees for 1 tile before and after the main chunk
+        u32 seed = chunk->ChunkTilePos.x + i * MAX_TREES_PER_CHUNK;
+        u32 offset = pcg_hash(seed) % 3;
+
+        int x = i * MAX_TREES_PER_CHUNK + offset + CHUNK_WIDTH;
+
+        if (inverse_stone_height_cache[x] == 0) continue;
+
+        int y = height_cache[x] - chunk->ChunkTilePos.y + 1;
+
+        PlaceStructure(chunk, { float(x - CHUNK_WIDTH), float(y) });
     }
 }
 
@@ -536,4 +596,35 @@ int checkPlayerColl(GameState &s, Player &p, float dtm)
     }
 
     return 0;
+}
+
+static u32 pcg_hash(u32 input)
+{
+    u32 state = input * 747796405u + 2891336453u;
+    u32 word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+// @param [in] pos must a tile position relative to the first block of the chunk
+void PlaceStructure(Chunk *chunk, vec2 pos) { // all calculations are relative to the tile posiltion of the first block of the chunk
+    vec2 bb_pos = Vector2Subtract(pos, basic_tree.Origin);
+    vec2 tree_min = bb_pos;
+    vec2 tree_max = Vector2Add(bb_pos, basic_tree.Size);
+
+    vec2 intersect_min = { Max(tree_min.x, 0u), Max(tree_min.y, 0u) };
+    vec2 intersect_max = { Min(tree_max.x, f32(CHUNK_WIDTH)), Min(tree_max.y, f32(CHUNK_HEIGHT)) };
+
+    if (intersect_min.x >= intersect_max.x || intersect_min.y >= intersect_max.y) return;
+
+    vec2 structure_rel_min = Vector2Subtract(intersect_min, bb_pos);
+    vec2 structure_rel_max = Vector2Subtract(intersect_max, bb_pos);
+
+    for (int y = structure_rel_min.y; y < structure_rel_max.y; y++) {
+        for (int x = structure_rel_min.x; x < structure_rel_max.x; x++) {
+            BlockID structure_block = basic_tree.Blocks[y * int(basic_tree.Size.x) + x];
+            if (!structure_block) continue;
+
+            chunk->Data[int(intersect_min.y + y - structure_rel_min.y) * CHUNK_WIDTH + int(intersect_min.x + x - structure_rel_min.x)] = structure_block;
+        }
+    }
 }
